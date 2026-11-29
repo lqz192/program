@@ -128,7 +128,8 @@ ms5837_status ms5837_poll(I2C_HandleTypeDef *bus, uint32_t now_ms,
         return ms5837_pending;
 
     case ms5837_state_wait_d1:
-        if (now_ms - conv_start_ms < MS5837_CONV_WAIT_MS)
+        // 使用有符号差值，防止调用方传入略早于 conv_start_ms 的时间戳时发生无符号下溢。
+        if ((int32_t)(now_ms - conv_start_ms) < (int32_t)MS5837_CONV_WAIT_MS)
         {
             return ms5837_pending;
         }
@@ -143,7 +144,7 @@ ms5837_status ms5837_poll(I2C_HandleTypeDef *bus, uint32_t now_ms,
 
     case ms5837_state_wait_d2:
     {
-        if (now_ms - conv_start_ms < MS5837_CONV_WAIT_MS)
+        if ((int32_t)(now_ms - conv_start_ms) < (int32_t)MS5837_CONV_WAIT_MS)
         {
             return ms5837_pending;
         }

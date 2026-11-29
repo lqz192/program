@@ -23,7 +23,6 @@ typedef struct
 
 static link_uart node_link;                     // 板间协议串口（USART2）接收上下文。
 static uint16_t local_node;                     // 本机节点编号。
-static bool link_ready;                         // USART2 接收中断初始化状态。
 static node_sample_record records[2];           // 两路传感器的最新采样缓存。
 
 /**
@@ -70,7 +69,7 @@ void app_node_sample_update(node_slot slot, const char *line)
 void app_node_link_init(uint16_t node_id)
 {
     local_node = node_id;
-    link_ready = link_uart_start(&node_link, &huart2);
+    (void)link_uart_start(&node_link, &huart2);  // 即使首次挂接失败，也由 run 中的 link_uart_take 低频恢复。
 }
 
 void app_node_link_run(void)
@@ -78,10 +77,9 @@ void app_node_link_run(void)
     char line[LINK_LINE_CAPACITY];
     link_frame request;
 
-    // 先调用 link_uart_take() 驱动低频接收恢复，避免启动失败时被 link_ready 短路。
+    // 先调用 link_uart_take() 驱动低频接收恢复并取出已发布帧，避免因后续重挂暂未就绪而丢帧。
     bool has_line = link_uart_take(&node_link, line, NULL);
-    link_ready = !node_link.rx_restart_needed;
-    if (!link_ready || !has_line || !link_parse(line, &request))
+    if (!has_line || !link_parse(line, &request))
     {
         return;
     }
