@@ -4949,7 +4949,7 @@ typedef struct
 #define USB_EP7R_CTR_RX_Msk                     (0x1UL << USB_EP7R_CTR_RX_Pos)  /*!< 0x00008000 */
 #define USB_EP7R_CTR_RX                         USB_EP7R_CTR_RX_Msk            /*!< Correct Transfer for reception */
 
-/*!< Comm registers */
+/*!< Common registers */
 /*******************  Bit definition for USB_CNTR register  *******************/
 #define USB_CNTR_FRES_Pos                       (0U)                           
 #define USB_CNTR_FRES_Msk                       (0x1UL << USB_CNTR_FRES_Pos)    /*!< 0x00000001 */

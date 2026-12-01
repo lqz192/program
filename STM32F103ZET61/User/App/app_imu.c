@@ -9,7 +9,6 @@
 #include "i2c.h"
 #include "mpu6050.h"
 #include <stdbool.h>
-#include <stdio.h>
 
 #define IMU_DEV_ADDR        0x68U   // AD0 接地为 0x68，接高电平改为 0x69。
 #define IMU_SAMPLE_MS       100U    // 正常采样周期，单位 ms。
@@ -24,12 +23,12 @@ void app_imu_init(void)
     sensor_ready = (status == mpu6050_ok);
     if (sensor_ready)
     {
-        send_line("MPU6050 READY id=0x68\r\n");
+        send_line("MPU6050 READY id=0x68");
     }
     else
     {
-        send_line(status == mpu6050_bad_id ? "MPU6050 INIT_ERR BAD_ID\r\n"
-                                           : "MPU6050 INIT_ERR I2C\r\n");
+        send_line(status == mpu6050_bad_id ? "MPU6050 INIT_ERR BAD_ID"
+                                           : "MPU6050 INIT_ERR I2C");
     }
     last_action_ms = HAL_GetTick();
 }
@@ -54,20 +53,13 @@ void app_imu_run(void)
     if (mpu6050_read_data(&hi2c1, IMU_DEV_ADDR, &raw_data) != mpu6050_ok)
     {
         sensor_ready = false;
-        app_node_sample_update(node_first, NULL);  // 通信失败立即撤销第一槽旧样本。
-        send_line("MPU6050 READ_ERR I2C\r\n");
+        app_node_sample_clear(node_first, "MPU6050 READ_ERR I2C");  // 通信失败立即撤销第一槽旧样本。
         return;
     }
 
-    char line[96];
-    int length = snprintf(line, sizeof(line),
-                          "IMU_RAW ms=%lu AX=%d AY=%d AZ=%d GX=%d GY=%d GZ=%d\r\n",
-                          (unsigned long)now_ms,
-                          raw_data.ax, raw_data.ay, raw_data.az,
-                          raw_data.gx, raw_data.gy, raw_data.gz);
-    if (length > 0 && (size_t)length < sizeof(line))
-    {
-        app_node_sample_update(node_first, line);
-        send_line(line);
-    }
+    app_node_sample_publish(node_first,
+                            "IMU_RAW ms=%lu AX=%d AY=%d AZ=%d GX=%d GY=%d GZ=%d",
+                            (unsigned long)now_ms,
+                            raw_data.ax, raw_data.ay, raw_data.az,
+                            raw_data.gx, raw_data.gy, raw_data.gz);
 }

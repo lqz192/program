@@ -51,7 +51,6 @@ mpu6050_status mpu6050_init(I2C_HandleTypeDef *i2c, uint8_t device_addr)
         return mpu6050_i2c_error;
     }
 
-    // 唤醒后的稳定时间由上层应用的采样节拍非阻塞保证，此处不阻塞主循环。
     return mpu6050_ok;
 }
 

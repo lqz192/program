@@ -45,12 +45,24 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/App/app_hub.c
+    User/App/app_hub_node.c
+    User/App/app_hub_pc.c
+    User/App/app_hub_reply.c
+    User/Bsp/hub_uart_it.c
+    User/Comm/link_crc.c
+    User/Comm/link_proto.c
+    User/Comm/link_rx_ring.c
     User/Comm/link_uart.c
+    User/Comm/link_uart_rx.c
+    User/Comm/link_uart_tx.c
+    User/Comm/link_uart_tx_dma.c
+    User/Comm/link_uart_tx_recover.c
 )
 
 # Add include paths
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     User/App
+    User/Bsp
     User/Comm
 )
 

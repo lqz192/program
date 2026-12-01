@@ -9,7 +9,6 @@
 #include "i2c.h"
 #include "lps22hb.h"
 #include <stdbool.h>
-#include <stdio.h>
 
 #define LPS22HB_DEV_ADDR        0x5CU   // SDO 接地为 0x5C，接高电平改为 0x5D。
 #define LPS22HB_SAMPLE_MS       200U    // 正常采样周期，单位 ms。
@@ -25,7 +24,7 @@ void app_lps22hb_init(void)
     sensor_ready = lps22hb_init(&hi2c1, LPS22HB_DEV_ADDR);
     if (!sensor_ready)
     {
-        send_line("LPS22HB INIT_ERR\r\n");
+        send_line("LPS22HB INIT_ERR");
     }
     last_action_ms = HAL_GetTick();
     last_result_ms = last_action_ms;
@@ -58,26 +57,18 @@ void app_lps22hb_run(void)
         if (now_ms - last_result_ms >= LPS22HB_RESULT_TMO_MS)
         {
             sensor_ready = false;
-            app_node_sample_update(node_first, NULL);
-            send_line("LPS22HB TIMEOUT\r\n");
+            app_node_sample_clear(node_first, "LPS22HB TIMEOUT");
         }
         return;
     }
     if (status != lps22hb_ok)
     {
         sensor_ready = false;
-        app_node_sample_update(node_first, NULL);  // 通信失败立即撤销第一槽旧数据。
-        send_line("LPS22HB READ_ERR\r\n");
+        app_node_sample_clear(node_first, "LPS22HB READ_ERR");  // 通信失败立即撤销第一槽旧数据。
         return;
     }
 
     last_result_ms = now_ms;
-    char line[80];
-    int length = snprintf(line, sizeof(line), "LPS22HB p_pa=%ld t_centi=%ld\r\n",
-                          (long)pressure_pa, (long)temperature_centi);
-    if (length > 0 && (size_t)length < sizeof(line))
-    {
-        app_node_sample_update(node_first, line);
-        send_line(line);
-    }
+    app_node_sample_publish(node_first, "LPS22HB p_pa=%ld t_centi=%ld",
+                            (long)pressure_pa, (long)temperature_centi);
 }

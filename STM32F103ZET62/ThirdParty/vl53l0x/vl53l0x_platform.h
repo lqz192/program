@@ -67,6 +67,7 @@ typedef struct {
     /*!< user specific field */
 
     I2C_HandleTypeDef *I2cHandle;
+    void (*service_background)(void);  /* Optional, called during calibration I2C/polling waits. */
     uint8_t   I2cDevAddr;
 
     char    DevLetter;

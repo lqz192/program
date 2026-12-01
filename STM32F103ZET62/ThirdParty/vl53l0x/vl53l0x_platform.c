@@ -45,6 +45,9 @@ int _I2CWrite(VL53L0X_DEV Dev, uint8_t *pdata, uint32_t count) {
         //VL6180x_ErrLog("I2C error 0x%x %d len", dev->I2cAddr, len);
         //XNUCLEO6180XA1_I2C1_Init(&hi2c1);
     }
+    if (Dev->service_background != NULL) {
+        Dev->service_background();
+    }
     return status;
 }
 
@@ -56,6 +59,9 @@ int _I2CRead(VL53L0X_DEV Dev, uint8_t *pdata, uint32_t count) {
     if (status) {
         //VL6180x_ErrLog("I2C error 0x%x %d len", dev->I2cAddr, len);
         //XNUCLEO6180XA1_I2C1_Init(&hi2c1);
+    }
+    if (Dev->service_background != NULL) {
+        Dev->service_background();
     }
     return status;
 }
@@ -229,8 +235,11 @@ done:
 VL53L0X_Error VL53L0X_PollingDelay(VL53L0X_DEV Dev) {
     VL53L0X_Error status = VL53L0X_ERROR_NONE;
 
-    // do nothing
+    // 校准轮询等待期间允许后台服务串口应答与编码器采样。
     VL53L0X_OsDelay();
+    if (Dev->service_background != NULL) {
+        Dev->service_background();
+    }
     return status;
 }
 

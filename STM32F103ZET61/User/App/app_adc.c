@@ -8,7 +8,6 @@
 #include "adc_input.h"
 #include "debug_uart.h"
 #include <stdbool.h>
-#include <stdio.h>
 
 #define ADC_VREF_MV         3300U   // ADC 参考电压，单位 mV。
 #define ADC_SAMPLE_MS       100U    // 正常采样周期，单位 ms。
@@ -23,10 +22,10 @@ void app_adc_init(void)
     last_action_ms = HAL_GetTick();
     if (!sensor_ready)
     {
-        send_line("ADC CAL_ERR\r\n");
+        send_line("ADC CAL_ERR");
         return;
     }
-    send_line("ADC READY\r\n");
+    send_line("ADC READY");
 }
 
 void app_adc_run(void)
@@ -48,18 +47,11 @@ void app_adc_run(void)
     uint32_t raw = 0U;
     if (adc_input_read(&raw) != HAL_OK)
     {
-        app_node_sample_update(node_second, NULL);  // 读取失败时撤销第二槽旧样本。
-        send_line("ADC READ_ERR\r\n");
+        app_node_sample_clear(node_second, "ADC READ_ERR");  // 读取失败时撤销第二槽旧样本。
         return;
     }
 
     uint32_t voltage_mv = (raw * ADC_VREF_MV + 2047U) / 4095U;  // 12 位码值四舍五入换算 mV。
-    char line[40];
-    int length = snprintf(line, sizeof(line), "ADC raw=%lu mv=%lu\r\n",
-                          (unsigned long)raw, (unsigned long)voltage_mv);
-    if (length > 0 && (size_t)length < sizeof(line))
-    {
-        app_node_sample_update(node_second, line);
-        send_line(line);
-    }
+    app_node_sample_publish(node_second, "ADC raw=%lu mv=%lu",
+                            (unsigned long)raw, (unsigned long)voltage_mv);
 }

@@ -22,9 +22,10 @@ typedef enum
 
 /**
  * @brief  校验 VL53L0X 型号 ID、执行校准并启动连续定时测距。
+ * @param  service_background 校准等待期间周期性调用的后台服务回调（可为 NULL）。
  * @retval true 初始化并启动成功；false 器件未响应或校准失败。
  */
-bool tof_start(void);
+bool tof_start(void (*service_background)(void));
 
 /**
  * @brief  非阻塞轮询 VL53L0X 测距数据就绪状态。

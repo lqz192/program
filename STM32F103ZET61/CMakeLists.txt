@@ -52,10 +52,19 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
         User/Drivers/adc_input.h  # 将驱动头文件关联到 CLion 项目目标。
         User/App/app_adc.c        # 编译 ADC 应用层的实现。
         User/App/app_adc.h        # 将应用头文件关联到 CLion 项目目标。
-        User/App/app_node_link.c  # 编译本板节点协议。
-        User/Comm/link_uart.c     # 编译本板串口收发。
-        User/Bsp/debug_uart.c     # 编译调试串口封装。
+        User/App/app_node_cache.c        # 编译双槽采样缓存与调试输出。
+        User/App/app_node_link.c         # 编译本板节点协议。
+        User/Comm/link_crc.c             # 编译 CRC-16/CCITT 校验层。
+        User/Comm/link_proto.c           # 编译帧协议字段解析。
+        User/Comm/link_rx_ring.c         # 编译接收环形队列与行装配。
+        User/Comm/link_uart.c            # 编译本板串口收发入口。
+        User/Comm/link_uart_rx.c         # 编译本板串口接收 DMA 控制。
+        User/Comm/link_uart_tx.c         # 编译本板串口发送队列入队。
+        User/Comm/link_uart_tx_dma.c     # 编译本板分段 TX DMA 发送。
+        User/Comm/link_uart_tx_recover.c # 编译本板发送超时与故障恢复。
+        User/Bsp/debug_uart.c            # 编译调试串口封装。
         User/Bsp/debug_uart.h
+        User/Bsp/node_uart_it.c          # 编译节点板间串口中断路由。
 )
 
 # Add include paths

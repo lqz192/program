@@ -1,88 +1,111 @@
 /**
  * @file    link_uart.h
- * @brief   板间 ASCII 协议帧的串口中断收发与帧头解析接口。
+ * @brief   基于 UART DMA + IDLE + 双环形队列与 CRC-16 校验的板间通信接口。
  */
 
 #ifndef LINK_UART_H
 #define LINK_UART_H
 
+#include "link_proto.h"
 #include "main.h"
 #include <stdbool.h>
 #include <stdint.h>
 
-#define LINK_LINE_CAPACITY 224U  // 单条协议行的最大缓冲区字节数（含结尾 NUL）。
+#define LINK_RX_DMA_SIZE    256U  // 硬件循环接收 DMA 缓冲区长度（字节）。
+#define LINK_RX_RING_SIZE   512U  // 软件接收环形队列容量（字节，必须为 2 的幂）。
+#define LINK_TX_RING_SIZE   512U  // 软件发送环形队列容量（字节，必须为 2 的幂）。
+#define LINK_RX_TS_SIZE     64U   // 接收换行时间戳队列容量（必须为 2 的幂）。
 
 /**
- * @brief  单路串口的接收上下文。
+ * @brief  单路 UART 的 DMA 与双环形队列收发上下文。
  */
-typedef struct
+typedef struct link_uart
 {
-    UART_HandleTypeDef *uart;                   // 关联的 HAL UART 外设句柄。
-    uint8_t rx_byte;                            // 单字节中断接收缓存。
-    volatile char line[LINK_LINE_CAPACITY];     // 中断写入、主循环读取的行缓冲区。
-    volatile uint32_t received_ms;              // 完整行到达时的系统毫秒时间戳。
-    volatile bool ready;                        // true 表示行缓冲区已有完整帧待取走。
-    uint16_t used;                              // 当前正在接收的行长度（仅中断维护）。
-    bool discard;                               // 丢弃当前异常行，直至下一个换行符恢复同步。
-    volatile bool rx_restart_needed;            // 中断侧或启动时挂接接收失败，需主循环低频重试。
-    uint32_t last_restart_ms;                   // 最近一次尝试挂载接收中断的毫秒时刻。
+    UART_HandleTypeDef *uart;
+    uint8_t rx_dma_buf[LINK_RX_DMA_SIZE];
+    uint16_t rx_dma_pos;
+    uint8_t rx_ring[LINK_RX_RING_SIZE];
+    uint16_t rx_write;           // 中断暂存当前行的写入位置。
+    volatile uint16_t rx_head;   // 最后一个已提交换行符之后的位置。
+    volatile uint16_t rx_tail;
+    uint32_t rx_ts_ring[LINK_RX_TS_SIZE];
+    volatile uint16_t ts_head;
+    volatile uint16_t ts_tail;
+    char line[LINK_LINE_CAPACITY];
+    uint16_t used;
+    bool discard;
+    bool rx_drop_until_lf;       // 当前行已溢出，等待换行后重新接收。
+    volatile uint32_t rx_overflow_count;  // 因字节或时间戳队列满而丢弃的行数。
+    bool rx_enabled;
+    volatile bool rx_restart_needed;
+    uint32_t last_restart_ms;
+    uint8_t tx_ring[LINK_TX_RING_SIZE];
+    volatile uint16_t tx_head;
+    volatile uint16_t tx_tail;
+    volatile uint16_t tx_dma_len;
+    volatile bool tx_recover_needed;  // 错误回调标记等待主循环安全终止 TX DMA 后恢复。
+    volatile bool tx_retry_needed;
+    volatile uint32_t tx_failed_ms;
 } link_uart;
 
 /**
- * @brief  文本协议帧的解析结果。
- * @note   帧格式为 "TYPE,node,seq" 或 "TYPE,node,seq,payload"。
- */
-typedef struct
-{
-    char type[5];           // 命令类型字符串（最多 4 字符 + NUL）。
-    uint16_t node;          // 目标或源节点编号。
-    uint16_t seq;           // 请求/应答序号。
-    const char *payload;    // 指向原行缓冲中的正文起始位置；无正文时为 NULL。
-} link_frame;
-
-/**
- * @brief  初始化接收上下文并启动单字节中断接收。
- * @param  link 接收上下文指针。
- * @param  uart HAL UART 句柄指针。
- * @retval true 启动成功；false 启动失败（主循环可通过 link_uart_take 兜底重试）。
+ * @brief  初始化收发上下文并启动循环 DMA + IDLE 接收。
+ * @param  link 链路上下文指针。
+ * @param  uart HAL UART 句柄。
+ * @retval true 成功；false 失败。
  */
 bool link_uart_start(link_uart *link, UART_HandleTypeDef *uart);
 
 /**
- * @brief  串口单字节接收完成回调处理，应在 HAL_UART_RxCpltCallback 中调用。
- * @param  link 接收上下文指针。
+ * @brief  仅初始化发送队列上下文（供纯发送调试串口使用）。
+ * @param  link 链路上下文指针。
+ * @param  uart HAL UART 句柄。
  */
-void link_uart_on_rx(link_uart *link);
+void link_uart_init_tx_only(link_uart *link, UART_HandleTypeDef *uart);
 
 /**
- * @brief  串口错误回调处理，应在 HAL_UART_ErrorCallback 中调用。
- * @param  link 接收上下文指针。
+ * @brief  DMA 接收事件回调处理，在 HAL_UARTEx_RxEventCallback 中调用。
+ * @param  link 链路上下文指针。
+ * @param  size 当前 DMA 接收缓冲区偏移位置。
+ */
+void link_uart_on_rx_event(link_uart *link, uint16_t size);
+
+/**
+ * @brief  DMA 发送完成回调处理，在 HAL_UART_TxCpltCallback 中调用。
+ * @param  link 链路上下文指针。
+ */
+void link_uart_on_tx_cplt(link_uart *link);
+
+/**
+ * @brief  UART 错误回调处理，在 HAL_UART_ErrorCallback 中调用。
+ * @param  link 链路上下文指针。
  */
 void link_uart_on_error(link_uart *link);
 
 /**
- * @brief  从接收上下文取走一条完整协议行，并按需执行接收中断兜底恢复。
- * @param  link        接收上下文指针。
- * @param  line        输出行缓冲区，容量至少为 LINK_LINE_CAPACITY。
- * @param  received_ms 输出帧到达时间戳，不需要时可传 NULL。
- * @retval true 成功取走一行完整帧；false 当前无可用帧。
+ * @brief  从接收环形队列取出一行完整数据并推进低频恢复与发送。
+ * @param  link        链路上下文指针。
+ * @param  line        输出缓冲区，容量至少为 LINK_LINE_CAPACITY。
+ * @param  received_ms 输出最近一次接收时间戳（可为 NULL）。
+ * @retval true 成功提取一行；false 暂无完整行。
  */
 bool link_uart_take(link_uart *link, char line[LINK_LINE_CAPACITY], uint32_t *received_ms);
 
 /**
- * @brief  将单行文本附加换行符后通过指定串口阻塞发送。
- * @param  uart HAL UART 句柄指针。
- * @param  line 待发送的协议文本（不含结尾换行符）。
- * @retval true 发送成功；false 格式化超长或发送超时失败。
+ * @brief  轮询推进发送环形队列的 DMA 传输（供纯发送链路使用）。
+ * @param  link 链路上下文指针。
  */
-bool link_uart_send(UART_HandleTypeDef *uart, const char *line);
+void link_uart_poll_tx(link_uart *link);
+
+/** 空闲时立即启动整条请求；成功返回启动时间，失败时不保留请求。 */
+bool link_uart_try_send(link_uart *link, const char *line, uint32_t *started_ms);
 
 /**
- * @brief  解析一条完整文本协议帧的帧头与正文指针。
- * @param  line  待解析的 NUL 结尾字符串。
- * @param  frame 输出解析结果结构体指针。
- * @retval true 格式合法；false 帧格式非法。
+ * @brief  仅追加换行符并写入发送队列异步发送（供 PC 调试口输出纯文本）。
+ * @param  link 链路上下文指针。
+ * @param  line 待发送文本。
+ * @retval true 成功入队；false 队列已满。
  */
-bool link_parse(const char *line, link_frame *frame);
+bool link_uart_send_plain(link_uart *link, const char *line);
 
 #endif  /* LINK_UART_H */

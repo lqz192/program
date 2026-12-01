@@ -6,9 +6,11 @@
 #ifndef DEBUG_UART_H
 #define DEBUG_UART_H
 
+#include "main.h"
+
 /**
- * @brief  通过调试串口（USART1）阻塞发送一行文本日志。
- * @param  line 以 NUL 结尾的字符串指针；传入 NULL 时直接忽略。
+ * @brief  通过调试串口（USART1）发送单行日志（自动追加 CRLF 换行符）。
+ * @param  line 待发送文本指针（不含结尾换行符）。
  */
 void send_line(const char *line);
 

@@ -1,69 +1,37 @@
 /**
  * @file    tof.c
- * @brief   VL53L0X 激光测距传感器 I2C 驱动实现。
+ * @brief   VL53L0X 激光测距传感器 I2C 启动与轮询接口实现。
  */
 
 #include "tof.h"
-#include "i2c.h"
-#include "vl53l0x_api.h"
-#include "vl53l0x_platform.h"
+#include "tof_cal.h"
 
-#define TOF_HAL_I2C_ADDR    (0x29U << 1U)   // STM32 HAL 使用左移 1 位后的 7 位器件地址。
-#define TOF_MODEL_ID_VALUE  0xEEU           // VL53L0X 固定型号 ID。
-#define TOF_MEAS_PERIOD_MS  100U            // 连续定时测距间隔，单位 ms。
+static VL53L0X_Dev_t tof_device;    // ST 官方 API 设备上下文。
 
-static VL53L0X_Dev_t tof_device;            // ST 官方 API 设备上下文。
-static bool offset_saved;                   // 首次上电已成功备份 NVM 偏移校准值标志。
-static int32_t saved_offset_um;             // 备份的出厂偏移校准值，单位 um。
-
-bool tof_start(void)
+// `tof_start` 负责配置并开始测量，校准期间通过回调保持外部后台服务运行。
+bool tof_start(void (*service_background)(void))
 {
-    uint8_t model_id = 0U;
-    uint32_t spad_count = 0U;
-    uint8_t spad_is_aperture = 0U;
-    uint8_t vhv_settings = 0U;
-    uint8_t phase_cal = 0U;
-
-    tof_device.I2cDevAddr = TOF_HAL_I2C_ADDR;
-    tof_device.I2cHandle = &hi2c2;
-
-    if (VL53L0X_RdByte(&tof_device, VL53L0X_REG_IDENTIFICATION_MODEL_ID,
-                       &model_id) != VL53L0X_ERROR_NONE ||
-        model_id != TOF_MODEL_ID_VALUE)
-    {
-        return false;
-    }
-
-    if (VL53L0X_DataInit(&tof_device) != VL53L0X_ERROR_NONE)
-    {
-        return false;
-    }
-
-    // ST API 约束：持续通电下重复调用 DataInit() 必须保存/恢复偏移校准，防止测距产生偏移误差。
-    if (!offset_saved)
-    {
-        if (VL53L0X_GetOffsetCalibrationDataMicroMeter(&tof_device, &saved_offset_um) != VL53L0X_ERROR_NONE)
-        {
-            return false;
-        }
-        offset_saved = true;
-    }
-    else
-    {
-        if (VL53L0X_SetOffsetCalibrationDataMicroMeter(&tof_device, saved_offset_um) != VL53L0X_ERROR_NONE)
-        {
-            return false;
-        }
-    }
-
-    return VL53L0X_StaticInit(&tof_device) == VL53L0X_ERROR_NONE &&
-           VL53L0X_PerformRefSpadManagement(&tof_device, &spad_count, &spad_is_aperture) == VL53L0X_ERROR_NONE &&
-           VL53L0X_PerformRefCalibration(&tof_device, &vhv_settings, &phase_cal) == VL53L0X_ERROR_NONE &&
-           VL53L0X_SetDeviceMode(&tof_device, VL53L0X_DEVICEMODE_CONTINUOUS_TIMED_RANGING) == VL53L0X_ERROR_NONE &&
-           VL53L0X_SetInterMeasurementPeriodMilliSeconds(&tof_device, TOF_MEAS_PERIOD_MS) == VL53L0X_ERROR_NONE &&
-           VL53L0X_StartMeasurement(&tof_device) == VL53L0X_ERROR_NONE;
+    tof_device.service_background = service_background;
+    bool configured = tof_configure_and_start(&tof_device);
+    tof_device.service_background = NULL;
+    return configured;
 }
 
+//`tof_poll` 负责查看有没有新的有效距离。
+/*tof_poll(距离输出):
+    查询测量数据是否就绪
+    若通信失败：
+        返回通信错误
+    若数据尚未就绪：
+        返回等待中
+    读取本次测距结果
+    清除完成中断标志
+    若这两步任一失败：
+        返回通信错误
+    若测量状态无效：
+        返回数据无效
+    把距离（毫米）写入输出参数
+    返回数据有效*/
 tof_status tof_poll(uint16_t *distance_mm)
 {
     uint8_t data_ready = 0U;

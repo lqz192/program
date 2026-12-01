@@ -46,11 +46,22 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/Drivers/lps22hb.c
     User/Drivers/ms5837.c
+    User/Drivers/ms5837_bus.c
+    User/Drivers/ms5837_calc.c
     User/App/app_lps22hb.c
     User/App/app_ms5837.c
+    User/App/app_node_cache.c
     User/App/app_node_link.c
-        User/Comm/link_uart.c
+    User/Comm/link_crc.c
+    User/Comm/link_proto.c
+    User/Comm/link_rx_ring.c
+    User/Comm/link_uart.c
+    User/Comm/link_uart_rx.c
+    User/Comm/link_uart_tx.c
+    User/Comm/link_uart_tx_dma.c
+    User/Comm/link_uart_tx_recover.c
     User/Bsp/debug_uart.c
+    User/Bsp/node_uart_it.c
 )
 
 # Add include paths

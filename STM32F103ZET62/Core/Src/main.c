@@ -18,6 +18,7 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "dma.h"
 #include "i2c.h"
 #include "tim.h"
 #include "usart.h"
@@ -91,14 +92,15 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_DMA_Init();
   MX_I2C2_Init();
   MX_TIM8_Init();
   MX_USART1_UART_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-  app_encoder_init(HAL_GetTick());  // 启动 TIM8 编码器并初始化采样计时器。
-  app_tof_init();                   // 初始化 I2C2 上的 VL53L0X。
-  app_node_link_init(2U);           // 在 USART2 启动节点 2 通信监听。
+  app_encoder_init();     // 启动 TIM8 编码器并初始化采样计时器。
+  app_node_link_init(2U); // 在 USART2 启动节点 2 通信监听。
+  app_tof_init();         // 初始化 I2C2 上的 VL53L0X。
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -108,10 +110,9 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    app_node_link_run();              // 响应 Hub 发来的 PING / GET 请求。
-    uint32_t now_ms = HAL_GetTick();  // 本轮循环统一获取当前毫秒时间戳。
-    app_encoder_run(now_ms);          // 按周期采样编码器并更新第一槽。
-    app_tof_run(now_ms);              // 按周期轮询测距并更新第二槽。
+    app_node_link_run();  // 响应 Hub 发来的 PING / GET 请求并回传响应。
+    app_encoder_run();    // 按周期采样编码器并更新第一槽。
+    app_tof_run();        // 按周期轮询测距并更新第二槽。
   }
   /* USER CODE END 3 */
 }
@@ -131,6 +132,7 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
   RCC_OscInitStruct.HSEPredivValue = RCC_HSE_PREDIV_DIV1;
+  RCC_OscInitStruct.HSIState = RCC_HSI_ON;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
   RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSE;
   RCC_OscInitStruct.PLL.PLLMUL = RCC_PLL_MUL9;

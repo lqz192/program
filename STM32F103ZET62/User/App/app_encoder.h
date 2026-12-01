@@ -6,18 +6,14 @@
 #ifndef APP_ENCODER_H
 #define APP_ENCODER_H
 
-#include <stdint.h>
+/**
+ * @brief  初始化 TIM8 编码器接口并记录基准时间。
+ */
+void app_encoder_init(void);
 
 /**
- * @brief  启动编码器定时器并初始化采样与日志计时器。
- * @param  now_ms 当前系统毫秒时间戳。
+ * @brief  主循环周期轮询编码器计数值并发布到第一槽位。
  */
-void app_encoder_init(uint32_t now_ms);
-
-/**
- * @brief  主循环轮询，按 10 ms 采样编码器并每 100 ms 发布一次累计值。
- * @param  now_ms 当前系统毫秒时间戳。
- */
-void app_encoder_run(uint32_t now_ms);
+void app_encoder_run(void);
 
 #endif  /* APP_ENCODER_H */

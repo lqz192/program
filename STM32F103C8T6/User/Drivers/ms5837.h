@@ -31,12 +31,11 @@ bool ms5837_init(I2C_HandleTypeDef *bus);
 /**
  * @brief  推进 MS5837-02BA 非阻塞采样状态机，完成后输出气压与温度。
  * @param  bus               HAL I2C 总线句柄指针。
- * @param  now_ms            当前系统毫秒时间戳。
  * @param  pressure_pa       输出绝对气压，单位 Pa。
  * @param  temperature_centi 输出温度，单位 0.01 °C。
  * @retval ms5837_status     当前轮询状态。
  */
-ms5837_status ms5837_poll(I2C_HandleTypeDef *bus, uint32_t now_ms,
+ms5837_status ms5837_poll(I2C_HandleTypeDef *bus,
                           int32_t *pressure_pa, int32_t *temperature_centi);
 
 #endif  /* MS5837_H */

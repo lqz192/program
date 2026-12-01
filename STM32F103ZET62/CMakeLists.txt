@@ -37,8 +37,11 @@ add_executable(${CMAKE_PROJECT_NAME}
         User/Drivers/encoder.h
         User/Drivers/tof.c
         User/Drivers/tof.h
+        User/Drivers/tof_cal.c
+        User/Drivers/tof_cal.h
         User/Bsp/debug_uart.c
         User/Bsp/debug_uart.h
+        User/Bsp/node_uart_it.c
         User/App/app_encoder.c
         User/App/app_encoder.h
         User/App/app_tof.c
@@ -54,8 +57,16 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
+    User/App/app_node_cache.c
     User/App/app_node_link.c
+    User/Comm/link_crc.c
+    User/Comm/link_proto.c
+    User/Comm/link_rx_ring.c
     User/Comm/link_uart.c
+    User/Comm/link_uart_rx.c
+    User/Comm/link_uart_tx.c
+    User/Comm/link_uart_tx_dma.c
+    User/Comm/link_uart_tx_recover.c
     ThirdParty/vl53l0x/vl53l0x_api.c
     ThirdParty/vl53l0x/vl53l0x_api.h
     ThirdParty/vl53l0x/vl53l0x_api_calibration.c
