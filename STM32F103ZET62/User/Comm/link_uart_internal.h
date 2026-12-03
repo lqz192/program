@@ -1,0 +1,41 @@
+/**
+ * @file    link_uart_internal.h
+ * @brief   F103 从节点 UART 缓冲层、DMA 收发层与恢复模块之间的内部接口。
+ */
+
+#ifndef LINK_UART_INTERNAL_H
+#define LINK_UART_INTERNAL_H
+
+#include "link_uart.h"
+
+/**
+ * @brief  重新挂载 UART 循环空闲中断 DMA 接收。
+ */
+bool link_uart_rx_start(link_uart *link);
+
+/**
+ * @brief  将串口接收字节暂存到环形队列，遇到换行后提交。
+ */
+void link_uart_rx_push(link_uart *link, const uint8_t *data, uint16_t length);
+
+/**
+ * @brief  从接收环形队列装配并提取一条完整 ASCII 行。
+ */
+bool link_uart_rx_pop_line(link_uart *link, char line[LINK_LINE_CAPACITY]);
+
+/**
+ * @brief  处理接收侧 UART/DMA 错误并按需重挂接收 DMA。
+ */
+void link_uart_rx_on_error(link_uart *link);
+
+/**
+ * @brief  检查发送队列并在发送通道空闲时启动下一段 DMA 传输。
+ */
+void link_uart_kick_tx_dma(link_uart *link);
+
+/**
+ * @brief  处理发送侧故障并恢复发送 DMA 与发送队列。
+ */
+void link_uart_tx_on_error(link_uart *link);
+
+#endif  /* LINK_UART_INTERNAL_H */
