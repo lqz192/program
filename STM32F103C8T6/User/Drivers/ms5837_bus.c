@@ -12,21 +12,15 @@
 #define MS5837_CMD_CONV_D2_1024 0x54U           // OSR1024 温度转换命令。
 #define MS5837_CMD_PROM_BASE    0xA0U           // PROM 校准字基地址。
 #define MS5837_TIMEOUT_MS       10U             // 单次 I2C 事务超时时间，单位 ms。
-#define MS5837_RESET_WAIT_MS    10U             // 上电/复位后等待 PROM 装载的时间，单位 ms。
 
 static bool send_command(I2C_HandleTypeDef *bus, uint8_t command)
 {
     return HAL_I2C_Master_Transmit(bus, MS5837_ADDR, &command, 1U, MS5837_TIMEOUT_MS) == HAL_OK;
 }
 
-bool ms5837_bus_reset(I2C_HandleTypeDef *bus)
+bool ms5837_bus_send_reset(I2C_HandleTypeDef *bus)
 {
-    if (!send_command(bus, MS5837_CMD_RESET))
-    {
-        return false;
-    }
-    HAL_Delay(MS5837_RESET_WAIT_MS);
-    return true;
+    return send_command(bus, MS5837_CMD_RESET);
 }
 
 bool ms5837_bus_read_prom(I2C_HandleTypeDef *bus, uint16_t prom[8])

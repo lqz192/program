@@ -11,9 +11,9 @@
 #include <stdint.h>
 
 /**
- * @brief  向 MS5837 发送复位命令并等待 PROM 装载完成。
+ * @brief  向 MS5837 发送复位命令后立即返回（由上层非阻塞等待 PROM 装载完成）。
  */
-bool ms5837_bus_reset(I2C_HandleTypeDef *bus);
+bool ms5837_bus_send_reset(I2C_HandleTypeDef *bus);
 
 /**
  * @brief  读取 PROM 0~6 校准字并将第 7 字清零供 CRC-4 校验使用。

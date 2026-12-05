@@ -1,9 +1,10 @@
 /**
  * @file    app_node_link.c
- * @brief   F103 从节点板间协议请求响应实现。
+ * @brief   F103 从节点板间协议初始化、轮询解析与应答发送实现。
  */
 
 #include "app_node_cache.h"
+#include "app_node_cmd.h"
 #include "link_uart.h"
 #include "usart.h"
 #include <stdio.h>
@@ -34,24 +35,30 @@ void app_node_link_run(void)
     {
         return;
     }
-    if (request.node != local_node || request.payload != NULL)
+    if (request.node != local_node)
     {
-        return;  // 仅响应发往本节点且无多余正文的合法请求。
+        return;
     }
 
-    int length;
-    if (strcmp(request.type, "PING") == 0)
+    int length = 0;
+    if (strcmp(request.type, "PING") == 0 && request.payload == NULL)
     {
         length = snprintf(line, sizeof(line), "PONG,%u,%u",
                           (unsigned)local_node, (unsigned)request.seq);
     }
-    else if (strcmp(request.type, "GET") == 0)
+    else if (strcmp(request.type, "GET") == 0 && request.payload == NULL)
     {
         uint32_t now_ms = HAL_GetTick();
         length = snprintf(line, sizeof(line), "DATA,%u,%u,%s|%s",
                           (unsigned)local_node, (unsigned)request.seq,
                           app_node_sample_text(node_first, now_ms),
                           app_node_sample_text(node_second, now_ms));
+    }
+    else if (strcmp(request.type, "CMD") == 0 && request.payload != NULL)
+    {
+        bool ok = app_node_cmd_exec(request.payload);
+        length = snprintf(line, sizeof(line), "ACK,%u,%u,%s",
+                          (unsigned)local_node, (unsigned)request.seq, ok ? "OK" : "ERR");
     }
     else
     {

@@ -8,7 +8,9 @@
 
 #define LINK_TX_RING_MASK   (LINK_TX_RING_SIZE - 1U)
 
-/* 调用方持有发送队列临界区，允许一次跨过环尾。 */
+/**
+ * @brief  将字节序列写入发送环形队列（调用方须持有临界区保护，支持跨环尾拆分）。
+ */
 static void append_tx_bytes(link_uart *link, const char *bytes, size_t length)
 {
     size_t index = link->tx_head & LINK_TX_RING_MASK;
@@ -36,6 +38,7 @@ bool link_uart_send(link_uart *link, const char *line)
 
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
+
     uint16_t pending = (uint16_t)(link->tx_head - link->tx_tail);
     bool queued = length + sizeof(suffix) <= LINK_TX_RING_SIZE - pending;
     if (queued)
@@ -44,6 +47,7 @@ bool link_uart_send(link_uart *link, const char *line)
         append_tx_bytes(link, suffix, sizeof(suffix));
         link_uart_kick_tx_dma(link);
     }
+
     if (primask == 0U)
     {
         __enable_irq();

@@ -13,7 +13,7 @@
  */
 typedef struct
 {
-    char type[5];               // 命令类型字符串（PING / PONG / GET / DATA）。
+    char type[5];               // 命令类型字符串（PING / PONG / GET / DATA / CMD / ACK）。
     uint16_t node;              // 节点编号。
     uint16_t seq;               // 16 位请求/应答序号。
     const char *payload;        // 正文字符串指针，控制帧无正文时为 NULL。

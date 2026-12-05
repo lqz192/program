@@ -53,7 +53,7 @@ void app_node_sample_publish(node_slot slot, const char *fmt, ...)
     }
 
     records[slot].sample_ms = HAL_GetTick();
-    send_line(records[slot].text);
+    debug_uart_log_sample(records[slot].text);
 }
 
 void app_node_sample_clear(node_slot slot, const char *err_line)

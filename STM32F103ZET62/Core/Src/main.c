@@ -100,6 +100,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   app_encoder_init();     // 启动 TIM8 编码器并初始化采样计时器。
   app_node_link_init(2U); // 在 USART2 启动节点 2 通信监听。
+  app_node_set_cmd_handler(app_encoder_handle_cmd);  // 注册编码器远程清零命令。
   app_tof_init();         // 初始化 I2C2 上的 VL53L0X。
   /* USER CODE END 2 */
 

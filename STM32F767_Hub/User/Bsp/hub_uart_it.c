@@ -8,7 +8,7 @@
 
 void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *uart, uint16_t size)
 {
-    link_uart *link = app_hub_find_node_link(uart);
+    link_uart *link = app_hub_find_uart_link(uart);
     if (link != NULL)
     {
         link_uart_on_rx_event(link, size);

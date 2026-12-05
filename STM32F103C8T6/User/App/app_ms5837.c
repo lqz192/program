@@ -1,53 +1,46 @@
 /**
  * @file    app_ms5837.c
- * @brief   MS5837-02BA 传感器非阻塞周期采集与发布应用实现。
+ * @brief   MS5837-02BA 周期采样调度与节点第二槽发布应用实现。
  */
 
 #include "app_ms5837.h"
+#include "app_ms5837_internal.h"
 #include "app_node_link.h"
-#include "debug_uart.h"
 #include "i2c.h"
 #include "ms5837.h"
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #define MS5837_SAMPLE_MS    200U    // 正常采样周期，单位 ms。
-#define MS5837_RETRY_MS     1000U   // 初始化/通信故障后的重连周期，单位 ms。
 
-static bool sensor_ready;           // 传感器初始化状态标志。
-static bool sampling;               // 非阻塞采样进行中标志。
-static uint32_t last_action_ms;     // 上次初始化结束或开始采样的毫秒时刻。
+static bool sampling;
+static uint32_t last_sample_ms;
 
 void app_ms5837_init(void)
 {
     sampling = false;
-    sensor_ready = ms5837_init(&hi2c2);
-    if (!sensor_ready)
-    {
-        send_line("MS5837 INIT_ERR");
-    }
-    last_action_ms = HAL_GetTick();
+    app_ms5837_recover_reset();
+    last_sample_ms = HAL_GetTick();
 }
 
 void app_ms5837_run(void)
 {
     uint32_t now_ms = HAL_GetTick();
 
-    if (!sensor_ready)
+    if (!app_ms5837_ensure_ready(now_ms))
     {
-        if (now_ms - last_action_ms >= MS5837_RETRY_MS)
-        {
-            app_ms5837_init();
-        }
+        last_sample_ms = HAL_GetTick();
         return;
     }
 
     if (!sampling)
     {
-        if (now_ms - last_action_ms < MS5837_SAMPLE_MS)
+        if (now_ms - last_sample_ms < MS5837_SAMPLE_MS)
         {
             return;
         }
-        last_action_ms = now_ms;
+        last_sample_ms = now_ms;
         sampling = true;
     }
 
@@ -62,11 +55,11 @@ void app_ms5837_run(void)
     sampling = false;
     if (status != ms5837_ok)
     {
-        sensor_ready = false;
-        app_node_sample_clear(node_second, "MS5837 READ_ERR");  // 通信失败立即撤销第二槽旧数据。
+        app_ms5837_recover_on_read_err();
         return;
     }
 
+    app_ms5837_recover_on_read_ok();
     app_node_sample_publish(node_second, "MS5837 p_pa=%ld t_centi=%ld",
                             (long)pressure_pa, (long)temperature_centi);
 }

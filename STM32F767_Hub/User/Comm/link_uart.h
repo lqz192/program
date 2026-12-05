@@ -25,8 +25,8 @@ typedef struct link_uart
     uint8_t rx_dma_buf[LINK_RX_DMA_SIZE];
     uint16_t rx_dma_pos;
     uint8_t rx_ring[LINK_RX_RING_SIZE];
-    uint16_t rx_write;           // 中断暂存当前行的写入位置。
-    volatile uint16_t rx_head;   // 最后一个已提交换行符之后的位置。
+    uint16_t rx_write;                  // 中断暂存当前行的写入位置。
+    volatile uint16_t rx_head;          // 最后一个已提交换行符之后的位置。
     volatile uint16_t rx_tail;
     uint32_t rx_ts_ring[LINK_RX_TS_SIZE];
     volatile uint16_t ts_head;
@@ -34,8 +34,8 @@ typedef struct link_uart
     char line[LINK_LINE_CAPACITY];
     uint16_t used;
     bool discard;
-    bool rx_drop_until_lf;       // 当前行已溢出，等待换行后重新接收。
-    volatile uint32_t rx_overflow_count;  // 因字节或时间戳队列满而丢弃的行数。
+    bool rx_drop_until_lf;              // 当前行已溢出，等待换行后重新接收。
+    volatile uint32_t rx_overflow_count;// 因字节或时间戳队列满而丢弃的行数。
     bool rx_enabled;
     volatile bool rx_restart_needed;
     uint32_t last_restart_ms;
@@ -43,9 +43,13 @@ typedef struct link_uart
     volatile uint16_t tx_head;
     volatile uint16_t tx_tail;
     volatile uint16_t tx_dma_len;
-    volatile bool tx_recover_needed;  // 错误回调标记等待主循环安全终止 TX DMA 后恢复。
+    volatile bool tx_recover_needed;    // 发送出错或超时待主循环恢复。
+    volatile bool tx_recovering;        // 主循环正在中止恢复，阻塞中断启动下一笔 DMA。
     volatile bool tx_retry_needed;
     volatile uint32_t tx_failed_ms;
+    volatile uint32_t tx_deadline_ms;   // 当前 DMA 发送段的截止时刻，单位 ms。
+    volatile uint32_t tx_stall_count;   // 因发送超时而成功恢复的累计次数。
+    volatile bool tx_timed_out;
 } link_uart;
 
 /**
@@ -97,7 +101,13 @@ bool link_uart_take(link_uart *link, char line[LINK_LINE_CAPACITY], uint32_t *re
  */
 void link_uart_poll_tx(link_uart *link);
 
-/** 空闲时立即启动整条请求；成功返回启动时间，失败时不保留请求。 */
+/**
+ * @brief  空闲时立即附加 CRC 校验尾并启动整条请求；失败时不保留请求。
+ * @param  link       链路上下文指针。
+ * @param  line       待发送协议正文。
+ * @param  started_ms 输出实际启动发送时刻（可为 NULL）。
+ * @retval true 请求已成功启动 DMA 发送；false 队列非空或发送忙碌。
+ */
 bool link_uart_try_send(link_uart *link, const char *line, uint32_t *started_ms);
 
 /**

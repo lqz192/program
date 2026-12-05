@@ -8,7 +8,9 @@
 
 #define LINK_TX_RING_MASK   (LINK_TX_RING_SIZE - 1U)
 
-/* 调用方持有发送队列临界区，允许一次跨过环尾。 */
+/**
+ * @brief  将字节序列写入发送环形队列（调用方须持有临界区保护，支持跨环尾拆分）。
+ */
 static void append_tx_bytes(link_uart *link, const char *bytes, size_t length)
 {
     size_t index = link->tx_head & LINK_TX_RING_MASK;
@@ -25,12 +27,15 @@ static void append_tx_bytes(link_uart *link, const char *bytes, size_t length)
     link->tx_head += (uint16_t)length;
 }
 
-/* 正文和帧尾一起入队。Hub 的即时请求只在 DMA 已经启动时返回成功。 */
+/**
+ * @brief  原子检查容量并将正文与帧尾入队；即时请求仅在 DMA 成功启动时提交。
+ */
 static bool enqueue_frame(link_uart *link, const char *body, size_t body_len,
                           const char *suffix, size_t suffix_len, uint32_t *started_ms)
 {
     uint32_t primask = __get_PRIMASK();
     __disable_irq();
+
     uint16_t pending = (uint16_t)(link->tx_head - link->tx_tail);
     bool queued = body_len + suffix_len <= LINK_TX_RING_SIZE - pending &&
                   (started_ms == NULL || pending == 0U);
@@ -38,7 +43,7 @@ static bool enqueue_frame(link_uart *link, const char *body, size_t body_len,
     {
         if (started_ms != NULL)
         {
-            // 空队列从头写，使即时请求能由一次连续 DMA 发出。
+            // 空队列从索引 0 写入，使即时请求能由单笔连续 DMA 发出。
             link->tx_tail = 0U;
             link->tx_head = 0U;
         }
@@ -58,6 +63,7 @@ static bool enqueue_frame(link_uart *link, const char *body, size_t body_len,
             }
         }
     }
+
     if (primask == 0U)
     {
         __enable_irq();

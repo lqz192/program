@@ -34,4 +34,11 @@ bool tof_start(void (*service_background)(void));
  */
 tof_status tof_poll(uint16_t *distance_mm);
 
+/**
+ * @brief  控制 VL53L0X 进入或释放软件复位状态。
+ * @param  released false 断言软复位；true 释放软复位。
+ * @retval true I2C 写入成功；false I2C 通信失败。
+ */
+bool tof_soft_reset_set(bool released);
+
 #endif  /* TOF_H */
