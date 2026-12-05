@@ -24,22 +24,25 @@ typedef struct link_uart
     uint8_t rx_dma_buf[LINK_RX_DMA_SIZE];
     uint16_t rx_dma_pos;
     uint8_t rx_ring[LINK_RX_RING_SIZE];
-    uint16_t rx_write;           // 中断暂存当前行的写入位置。
-    volatile uint16_t rx_head;   // 最后一个已提交换行符之后的位置。
+    uint16_t rx_write;                  // 中断暂存当前行的写入位置。
+    volatile uint16_t rx_head;          // 最后一个已提交换行符之后的位置。
     volatile uint16_t rx_tail;
     char line[LINK_LINE_CAPACITY];
     uint16_t used;
     bool discard;
-    bool rx_drop_until_lf;       // 当前行已溢出，等待换行后重新接收。
-    volatile uint32_t rx_overflow_count;  // 因接收队列满而丢弃的行数。
+    bool rx_drop_until_lf;              // 当前行已溢出，等待换行后重新接收。
+    volatile uint32_t rx_overflow_count;// 因接收队列满而丢弃的行数。
     volatile bool rx_restart_needed;
     uint32_t last_restart_ms;
     uint8_t tx_ring[LINK_TX_RING_SIZE];
     volatile uint16_t tx_head;
     volatile uint16_t tx_tail;
     volatile uint16_t tx_dma_len;
-    volatile uint32_t tx_deadline_ms;  // 当前 DMA 发送段的截止时刻，单位 ms。
-    volatile uint32_t tx_stall_count;  // 因发送超时而成功恢复的累计次数。
+    volatile bool tx_recover_needed;    // 错误回调或发送超时标记，等待主循环安全停流恢复。
+    volatile bool tx_recovering;        // 主循环正在中止恢复，阻塞中断启动下一笔 DMA。
+    volatile bool tx_timed_out;         // 标记本次待恢复由发送超时触发，用于统计卡死次数。
+    volatile uint32_t tx_deadline_ms;   // 当前 DMA 发送段的截止时刻，单位 ms。
+    volatile uint32_t tx_stall_count;   // 因发送超时而成功恢复的累计次数。
     volatile bool tx_retry_needed;
     volatile uint32_t tx_failed_ms;
 } link_uart;

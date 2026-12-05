@@ -34,6 +34,16 @@ void link_uart_rx_on_error(link_uart *link);
 void link_uart_kick_tx_dma(link_uart *link);
 
 /**
+ * @brief  在开中断环境下请求停止发送 UART 与关联 TX DMA 硬件通道。
+ */
+bool link_uart_tx_abort_hw(link_uart *link);
+
+/**
+ * @brief  在关中断临界区内确认底层发送 DMA 与 UART 硬件已完全空闲并清标志。
+ */
+bool link_uart_tx_hw_idle(link_uart *link);
+
+/**
  * @brief  处理发送侧故障并恢复发送 DMA 与发送队列。
  */
 void link_uart_tx_on_error(link_uart *link);

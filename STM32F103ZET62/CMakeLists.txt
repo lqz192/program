@@ -41,11 +41,17 @@ add_executable(${CMAKE_PROJECT_NAME}
         User/Drivers/tof_cal.h
         User/Bsp/debug_uart.c
         User/Bsp/debug_uart.h
+        User/Bsp/i2c_bus.c
+        User/Bsp/i2c_bus.h
+        User/Bsp/i2c_bus_bitbang.c
+        User/Bsp/i2c_bus_internal.h
         User/Bsp/node_uart_it.c
         User/App/app_encoder.c
         User/App/app_encoder.h
         User/App/app_tof.c
-        User/App/app_tof.h)
+        User/App/app_tof.h
+        User/App/app_tof_internal.h
+        User/App/app_tof_recovery.c)
 
 # Add STM32CubeMX generated sources
 add_subdirectory(cmake/stm32cubemx)
@@ -58,6 +64,7 @@ target_link_directories(${CMAKE_PROJECT_NAME} PRIVATE
 # Add sources to executable
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/App/app_node_cache.c
+    User/App/app_node_cmd.c
     User/App/app_node_link.c
     User/Comm/link_crc.c
     User/Comm/link_proto.c
@@ -65,6 +72,7 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/Comm/link_uart.c
     User/Comm/link_uart_rx.c
     User/Comm/link_uart_tx.c
+    User/Comm/link_uart_tx_abort.c
     User/Comm/link_uart_tx_dma.c
     User/Comm/link_uart_tx_recover.c
     ThirdParty/vl53l0x/vl53l0x_api.c

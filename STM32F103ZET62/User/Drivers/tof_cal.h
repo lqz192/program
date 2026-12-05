@@ -9,6 +9,8 @@
 #include "vl53l0x_api.h"
 #include <stdbool.h>
 
+#define TOF_HAL_I2C_ADDR    (0x29U << 1U)   // STM32 HAL 使用左移 1 位后的 7 位器件地址。
+
 /**
  * @brief  绑定总线地址、保存/恢复 NVM 偏移校准并启动 VL53L0X 连续定时测距。
  * @param  device ST VL53L0X 设备句柄指针。

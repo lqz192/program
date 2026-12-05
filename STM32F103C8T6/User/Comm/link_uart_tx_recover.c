@@ -1,6 +1,6 @@
 /**
  * @file    link_uart_tx_recover.c
- * @brief   F103 从节点发送 DMA 超时卡死检测与硬件恢复实现。
+ * @brief   串口发送错误与超时后的队列恢复及轮询状态机实现。
  */
 
 #include "link_uart_internal.h"
@@ -8,44 +8,56 @@
 #define LINK_TX_RETRY_MS    5U                      // 超时恢复失败或故障后的退避间隔 (ms)。
 #define LINK_TX_RING_MASK   (LINK_TX_RING_SIZE - 1U)
 
-/* 调用者已屏蔽中断。恢复期间只操作当前链路的发送 DMA。 */
-static bool recover_tx_frame(link_uart *link, uint32_t now_ms)
+/**
+ * @brief  在恢复互斥标记保护下停止硬件流并跳过故障帧正文。
+ * @note   调用前须已在临界区内将 link->tx_recovering 置为 true。
+ */
+static bool recover_tx_frame(link_uart *link)
 {
-    DMA_HandleTypeDef *dma = link->uart->hdmatx;  // 取得 TX DMA 句柄。
+    // tx_recovering 已置位，即使开中断期间触发完成回调也不会启动下一笔 DMA。
+    bool aborted = link_uart_tx_abort_hw(link);
 
-    if (HAL_UART_AbortTransmit(link->uart) != HAL_OK)
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
+
+    bool recovered = false;
+    if (!link->tx_recover_needed)
     {
-        return false;  // 尚未停稳，保留队列，稍后继续恢复。
+        // 开中断或中止前完成回调已正常收尾，保留完整队列状态直接放行后续发送。
+        recovered = true;
+    }
+    else if (aborted && link_uart_tx_hw_idle(link))
+    {
+        if (link->tx_timed_out && link->tx_stall_count < UINT32_MAX)
+        {
+            ++link->tx_stall_count;
+        }
+        link->tx_timed_out = false;
+
+        // 硬件停稳后跳过损坏帧正文，保留结尾换行符使对端从下一帧重新对齐。
+        while (link->tx_tail != link->tx_head &&
+               link->tx_ring[link->tx_tail & LINK_TX_RING_MASK] != '\n')
+        {
+            ++link->tx_tail;
+        }
+        link->tx_dma_len = 0U;
+        link->tx_recover_needed = false;
+        link->tx_failed_ms = HAL_GetTick();
+        link->tx_retry_needed = true;
+        recovered = true;
+    }
+    else
+    {
+        link->tx_failed_ms = HAL_GetTick();
+        link->tx_retry_needed = true;
     }
 
-    /* UART 的 DMAT 位可能已经清零，但底层 DMA 句柄仍处于 BUSY。 */
-    if (dma->State == HAL_DMA_STATE_BUSY && HAL_DMA_Abort(dma) != HAL_OK)
+    link->tx_recovering = false;
+    if (primask == 0U)
     {
-        return false;
+        __enable_irq();
     }
-
-    __HAL_DMA_DISABLE_IT(dma, DMA_IT_TC | DMA_IT_HT | DMA_IT_TE);
-    __HAL_DMA_DISABLE(dma);
-
-    if (READ_BIT(dma->Instance->CCR, DMA_CCR_EN) != 0U ||
-        dma->State != HAL_DMA_STATE_READY || dma->Lock != HAL_UNLOCKED)
-    {
-        return false;  // 确认硬件和 HAL 均已释放通道后，才能复用队列。
-    }
-
-    __HAL_DMA_CLEAR_FLAG(dma, __HAL_DMA_GET_GI_FLAG_INDEX(dma));
-
-    /* 跳过故障帧剩余正文，留下换行符，让接收端结束可能收到的半帧。 */
-    while (link->tx_tail != link->tx_head &&
-           link->tx_ring[link->tx_tail & LINK_TX_RING_MASK] != '\n')
-    {
-        ++link->tx_tail;
-    }
-
-    link->tx_dma_len = 0U;         // 允许后续 DMA 段启动。
-    link->tx_failed_ms = now_ms;   // 从本次恢复时刻计算重试间隔。
-    link->tx_retry_needed = true;  // 沿用已有的发送重试机制。
-    return true;
+    return recovered;
 }
 
 void link_uart_tx_on_error(link_uart *link)
@@ -55,7 +67,8 @@ void link_uart_tx_on_error(link_uart *link)
     if (link->tx_dma_len > 0U &&
         (HAL_UART_GetState(link->uart) & HAL_UART_STATE_BUSY_TX) != HAL_UART_STATE_BUSY_TX)
     {
-        (void)recover_tx_frame(link, HAL_GetTick());  // 停止发送 DMA 后，再处理故障帧。
+        // 中断上下文只标记待恢复，避免在关中断路径中阻塞等待 HAL_DMA_Abort 超时。
+        link->tx_recover_needed = true;
     }
     if (primask == 0U)
     {
@@ -65,26 +78,35 @@ void link_uart_tx_on_error(link_uart *link)
 
 void link_uart_poll_tx(link_uart *link)
 {
-    uint32_t primask = __get_PRIMASK();  // 保存调用前的中断状态。
-    __disable_irq();                     // 防止检查超时过程中，TX 完成回调切换到下一段。
+    uint32_t primask = __get_PRIMASK();
+    __disable_irq();
 
     uint32_t now_ms = HAL_GetTick();
-    if (link->tx_dma_len != 0U &&
+    if (!link->tx_recover_needed && link->tx_dma_len != 0U &&
         (int32_t)(now_ms - link->tx_deadline_ms) >= 0)
     {
-        /* 若本次停止失败，间隔一段时间再试，避免主循环连续触发。 */
+        link->tx_recover_needed = true;
+        link->tx_timed_out = true;
         link->tx_deadline_ms = now_ms + LINK_TX_RETRY_MS;
-
-        if (recover_tx_frame(link, now_ms) && link->tx_stall_count < UINT32_MAX)
-        {
-            ++link->tx_stall_count;     // 仅统计成功完成的超时恢复。
-        }
     }
 
+    bool recover_due = link->tx_recover_needed &&
+                       (!link->tx_retry_needed ||
+                        now_ms - link->tx_failed_ms >= LINK_TX_RETRY_MS);
+    if (recover_due)
+    {
+        // 先标记恢复中再开中断，防止完成回调抢跑新传输后被中止逻辑误杀。
+        link->tx_recovering = true;
+    }
     if (primask == 0U)
     {
-        __enable_irq();                 // 恢复原中断状态。
+        __enable_irq();
     }
 
-    link_uart_kick_tx_dma(link);        // 推进正常发送或恢复后的重试。
+    if (recover_due && !recover_tx_frame(link))
+    {
+        return;
+    }
+
+    link_uart_kick_tx_dma(link);
 }

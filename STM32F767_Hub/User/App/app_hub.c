@@ -4,11 +4,14 @@
  */
 
 #include "app_hub.h"
+#include "app_hub_cmd.h"
 #include "app_hub_node.h"
 #include "app_hub_pc.h"
+#include "app_hub_report.h"
+#include "app_hub_store.h"
 #include "usart.h"
 
-#define HUB_POLL_PHASE_BASE_MS  100U    // 错相基准周期 (ms)，与节点轮询周期一致。
+#define HUB_POLL_PHASE_BASE_MS  100U    // 错相基准周期 (ms)，与节点默认轮询周期一致。
 #define HUB_NODE_COUNT          3U      // 从节点数量。
 
 /**
@@ -28,6 +31,7 @@ static const hub_node_config node_configs[HUB_NODE_COUNT] = {
 };
 
 static hub_node nodes[HUB_NODE_COUNT];
+static uint32_t last_summary_ms;
 
 link_uart *app_hub_find_node_link(const UART_HandleTypeDef *uart)
 {
@@ -53,7 +57,9 @@ link_uart *app_hub_find_uart_link(const UART_HandleTypeDef *uart)
 void app_hub_init(void)
 {
     uint32_t now_ms = HAL_GetTick();
+    app_hub_store_init();
     app_hub_pc_init(&huart1, now_ms);
+    last_summary_ms = now_ms;
 
     for (size_t index = 0U; index < HUB_NODE_COUNT; ++index)
     {
@@ -63,11 +69,41 @@ void app_hub_init(void)
     }
 }
 
+/**
+ * @brief  按当前输出模式与轮询周期定时向上位机发送 SUMMARY 汇总帧。
+ */
+static void service_summary_report(uint32_t now_ms)
+{
+    hub_output_mode mode = app_hub_store_get_mode();
+    if (mode != hub_mode_summary && mode != hub_mode_both)
+    {
+        return;
+    }
+
+    uint32_t period_ms = app_hub_store_get_poll_ms();
+    if (now_ms - last_summary_ms < period_ms)
+    {
+        return;
+    }
+
+    last_summary_ms = now_ms;
+    char summary[LINK_LINE_CAPACITY];
+    if (app_hub_report_summary(summary, sizeof(summary), now_ms))
+    {
+        app_hub_pc_send(summary);
+    }
+}
+
 void app_hub_run(void)
 {
-    app_hub_pc_poll(HAL_GetTick());
+    uint32_t now_ms = HAL_GetTick();
+    app_hub_pc_poll(now_ms);
+    app_hub_cmd_poll(nodes, HUB_NODE_COUNT);
+
     for (size_t index = 0U; index < HUB_NODE_COUNT; ++index)
     {
         app_hub_node_service(&nodes[index]);
     }
+
+    service_summary_report(HAL_GetTick());
 }

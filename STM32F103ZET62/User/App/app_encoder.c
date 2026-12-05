@@ -8,6 +8,8 @@
 #include "debug_uart.h"
 #include "encoder.h"
 #include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
 
 #define ENCODER_SAMPLE_MS   10U     // 硬件计数器采样周期（防 16 位溢出），单位 ms。
 #define ENCODER_LOG_MS      100U    // 发布与日志输出周期，单位 ms。
@@ -43,4 +45,20 @@ void app_encoder_run(void)
         last_log_ms = now_ms;
         app_node_sample_publish(node_first, "ENC count=%ld", (long)count);
     }
+}
+
+bool app_encoder_handle_cmd(const char *action)
+{
+    if (action == NULL || strcmp(action, "ZERO_ENC") != 0 || !sensor_ready)
+    {
+        return false;
+    }
+
+    // 仅清零硬件与软件计数，不再重调启动函数以免在运行态 TIM8 上触发 HAL_ERROR。
+    encoder_reset();
+    uint32_t now_ms = HAL_GetTick();
+    last_sample_ms = now_ms;
+    last_log_ms = now_ms;
+    app_node_sample_publish(node_first, "ENC count=0");
+    return true;
 }

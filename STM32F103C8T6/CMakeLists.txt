@@ -48,9 +48,12 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/Drivers/ms5837.c
     User/Drivers/ms5837_bus.c
     User/Drivers/ms5837_calc.c
+    User/Drivers/ms5837_init.c
     User/App/app_lps22hb.c
     User/App/app_ms5837.c
+    User/App/app_ms5837_recover.c
     User/App/app_node_cache.c
+    User/App/app_node_cmd.c
     User/App/app_node_link.c
     User/Comm/link_crc.c
     User/Comm/link_proto.c
@@ -58,9 +61,14 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     User/Comm/link_uart.c
     User/Comm/link_uart_rx.c
     User/Comm/link_uart_tx.c
+    User/Comm/link_uart_tx_abort.c
     User/Comm/link_uart_tx_dma.c
     User/Comm/link_uart_tx_recover.c
     User/Bsp/debug_uart.c
+    User/Bsp/i2c_bus.c
+    User/Bsp/i2c_bus.h
+    User/Bsp/i2c_bus_bitbang.c
+    User/Bsp/i2c_bus_internal.h
     User/Bsp/node_uart_it.c
 )
 
